@@ -1,4 +1,4 @@
-const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8000';
+const API_BASE = (import.meta.env.VITE_API_BASE || 'https://b-chatseguro.onrender.com').replace(/\/+$/, '');
 
 const jsonHeaders = { 'Content-Type': 'application/json' };
 
