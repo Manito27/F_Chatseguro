@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mensagem Segura · Sidebar AntD · Criptografia</title>
+    <!-- Ant Design CSS (tema clean) -->
+    <link href="https://cdn.jsdelivr.net/npm/antd@4.24.8/dist/antd.css" rel="stylesheet">
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: #eef2f6;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        }
+        /* CARD PRINCIPAL: contém sidebar + conteúdo, fundo branco (menu principal) */
+        .app-layout {
+            width: 100%;
+            max-width: 1600px;
+            background: #ffffff;   /* FUNDO DO FORMULÁRIO PRINCIPAL */
+            border-radius: 28px;
+            box-shadow: 0 20px 50px rgba(0, 30, 60, 0.25);
+            display: flex;
+            overflow: hidden;
+            position: relative;
+            border: 1px solid #d0e0f0;
+        }
+
+        /* SIDEBAR ESTILO ANT DARK */
+        .sidebar-ant {
+            width: 280px;
+            background: #0b2a44;  /* azul escuro elegante */
+            color: rgba(255,255,255,0.9);
+            padding: 32px 0 20px 0;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 8px 0 20px rgba(0,20,40,0.5);
+            border-right: 2px solid #f5b342;
+        }
+        .sidebar-logo {
+            padding: 0 24px 28px 24px;
+            font-size: 1.8rem;
+            font-weight: 700;
+            border-bottom: 2px solid #3d6180;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: white;
+        }
+        .sidebar-logo i {
+            background: #faad14;
+            padding: 12px;
+            border-radius: 18px;
+            color: #0b2a44;
+        }
+        .sidebar-menu {
+            flex: 1;
+            padding: 30px 12px 0 12px;
+        }
+        .menu-item-side {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            padding: 18px 22px;
+            margin: 6px 0;
+            border-radius: 50px 0 0 50px;
+            color: #e1efff;
+            font-size: 1.2rem;
+            font-weight: 500;
+            transition: 0.2s;
+            cursor: pointer;
+            border-left: 6px solid transparent;
+        }
+        .menu-item-side i {
+            font-size: 1.5rem;
+            width: 32px;
+            color: #ffc85c;
+        }
+        .menu-item-side.ativo {
+            background: #1c4970;
+            color: white;
+            border-left: 6px solid #faad14;
+            box-shadow: -6px 8px 15px -10px #00000070;
+        }
+        .menu-item-side:hover:not(.ativo) {
+            background: #173b58;
+            border-left-color: #eba031;
+        }
+        .sidebar-footer {
+            padding: 28px 24px 20px;
+            border-top: 2px solid #1f4a6e;
+            font-size: 0.95rem;
+            color: #b6d5f0;
+        }
+        .sidebar-footer i {
+            color: #faad14;
+        }
+
+        /* CONTEÚDO PRINCIPAL (direita) */
+        .main-content {
+            flex: 1;
+            background: #f8fafd;  /* fundo claro, mas o menu principal é o app-layout branco */
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header topo */
+        .content-header {
+            background: white;
+            padding: 24px 32px;
+            border-bottom: 3px solid #faad14;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .content-header h2 {
+            margin: 0;
+            color: #0b2a44;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .badge-pki {
+            background: #0b2a44;
+            color: white;
+            padding: 8px 25px;
+            border-radius: 40px;
+            border: 2px solid #ffc53d;
+        }
+
+        /* Área dinâmica (conteúdo trocado via sidebar) */
+        .dynamic-panel {
+            padding: 32px;
+            min-height: 500px;
+        }
+
+        /* Cards internos estilo AntD */
+        .ant-card-custom {
+            background: white;
+            border-radius: 22px;
+            border: 1px solid #e2ebf6;
+            box-shadow: 0 8px 24px rgba(0, 40, 80, 0.06);
+            padding: 24px;
+        }
+
+        /* CHAT (estrutura parecida com anterior) */
+        .chat-window {
+            background: #f2f8ff;
+            border-radius: 20px;
+            padding: 22px;
+            min-height: 350px;
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #c7dcf5;
+        }
+        .msg-row {
+            display: flex;
+            margin-bottom: 22px;
+        }
+        .msg-row.right {
+            justify-content: flex-end;
+        }
+        .msg-bubble {
+            max-width: 70%;
+            padding: 14px 22px;
+            border-radius: 28px 28px 8px 28px;
+            background: white;
+            border: 1px solid #b5d2f0;
+            box-shadow: 0 2px 5px #00000008;
+        }
+        .msg-row.right .msg-bubble {
+            background: #e3f0ff;
+            border-radius: 28px 28px 28px 8px;
+            border-color: #7bb0dd;
+        }
+        .msg-hash {
+            font-size: 0.7rem;
+            background: #eaf1fc;
+            padding: 4px 14px;
+            border-radius: 30px;
+            margin-top: 8px;
+            display: inline-block;
+            font-family: monospace;
+        }
+        .assinatura-badge {
+            background: #d9f0d9;
+            color: #1a6e3b;
+            border-radius: 40px;
+            padding: 3px 14px;
+            font-size: 0.75rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 6px;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 12px;
+            margin-top: 25px;
+            flex-wrap: wrap;
+        }
+        .input-group input {
+            flex: 2;
+            min-width: 200px;
+            border-radius: 40px;
+            border: 2px solid #c4d6f0;
+            padding: 0 22px;
+        }
+        .ant-btn-round {
+            border-radius: 40px;
+            height: 50px;
+            padding: 0 32px;
+            font-weight: 500;
+        }
+
+        /* Perfil e Chaves */
+        .perfil-card, .chaves-card {
+            background: #f0f7fe;
+            border-radius: 26px;
+            padding: 28px;
+        }
+        .info-linha {
+            margin: 18px 0;
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            background: white;
+            padding: 16px 25px;
+            border-radius: 50px;
+            border: 1px solid #b8d3f0;
+        }
+
+        /* CRÉDITOS NO CANTO INFERIOR DIREITO (exigido) */
+        .creditos-rodape {
+            position: absolute;
+            bottom: 25px;
+            right: 35px;
+            background: white;
+            color: #0b2a44;
+            padding: 12px 30px;
+            border-radius: 60px;
+            font-weight: 600;
+            box-shadow: 0 8px 22px rgba(0, 60, 120, 0.3);
+            border: 2px solid #faad14;
+            z-index: 100;
+            font-size: 1.05rem;
+        }
+        .creditos-rodape i {
+            color: #faad14;
+            margin-right: 10px;
+        }
+        .creditos-rodape span {
+            color: #096dd9;
+            margin: 0 3px;
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="app-layout">
+    <!-- SIDEBAR com itens: Perfil, Conversar, Chaves -->
+    <div class="sidebar-ant">
+        <div class="sidebar-logo">
+            <i class="fas fa-lock"></i> 
+            <span>SecChat</span>
+        </div>
+        <div class="sidebar-menu">
+            <div class="menu-item-side ativo" id="menuPerfil">
+                <i class="fas fa-user-circle"></i> Perfil
+            </div>
+            <div class="menu-item-side" id="menuConversar">
+                <i class="fas fa-comment-dots"></i> Conversar
+            </div>
+            <div class="menu-item-side" id="menuChaves">
+                <i class="fas fa-key"></i> Chaves
+            </div>
+        </div>
+        <div class="sidebar-footer">
+            <i class="fas fa-shield-halved"></i> PKI · RSA · DH · SHA-3
+        </div>
+    </div>
+
+    <!-- CONTEÚDO PRINCIPAL (troca conforme menu) -->
+    <div class="main-content">
+        <div class="content-header">
+            <h2><i class="fas fa-comment" id="headerIcon"></i> <span id="headerTitle">Perfil do Utilizador</span></h2>
+            <div class="badge-pki"><i class="fas fa-key"></i> TLS 1.3 · PGP</div>
+        </div>
+
+        <!-- Painel dinâmico (conteúdo) -->
+        <div class="dynamic-panel" id="dynamicPanel">
+            <!-- Por padrão, painel PERFIL será carregado via JS, mas colocamos um fallback -->
+        </div>
+    </div>
+
+    <!-- CRÉDITOS EXIGIDOS: @2026_Apelido Estud 1_Apelido Estudante2_Apelido Estudante3# -->
+    <div class="creditos-rodape">
+        <i class="fa-regular fa-copyright"></i> @2026_<span>Nogueira</span>_<span>Campos</span>_<span>Lopes</span>#
+    </div>
+</div>
+
+<!-- Ant Design JS (opcional) -->
+<script src="https://cdn.jsdelivr.net/npm/antd@4.24.8/dist/antd.min.js"></script>
+
+<script>
+    (function() {
+        // elementos DOM
+        const headerIcon = document.getElementById('headerIcon');
+        const headerTitle = document.getElementById('headerTitle');
+        const dynamicPanel = document.getElementById('dynamicPanel');
+        const menuPerfil = document.getElementById('menuPerfil');
+        const menuConversar = document.getElementById('menuConversar');
+        const menuChaves = document.getElementById('menuChaves');
+        const menuItems = [menuPerfil, menuConversar, menuChaves];
+
+        // Funções para ativar menu e renderizar conteúdo
+        function setActiveMenu(activeItem) {
+            menuItems.forEach(item => item.classList.remove('ativo'));
+            activeItem.classList.add('ativo');
+        }
+
+        // ----- PAINEL PERFIL -----
+        function renderPerfil() {
+            headerIcon.className = 'fas fa-user-circle';
+            headerTitle.innerText = 'Perfil do Utilizador';
+            dynamicPanel.innerHTML = `
+                <div class="ant-card-custom">
+                    <h3 style="margin-bottom: 32px; color:#0b2a44;"><i class="fas fa-id-card" style="margin-right: 12px;"></i>Informações de Identidade (PKI)</h3>
+                    <div class="info-linha">
+                        <i class="fas fa-user-tie" style="font-size: 2rem; color:#1e62a0;"></i>
+                        <div><strong>Nome:</strong> Alice Vasconcelos (usuária autenticada)</div>
+                    </div>
+                    <div class="info-linha">
+                        <i class="fas fa-id-card" style="font-size: 2rem; color:#fa8c16;"></i>
+                        <div><strong>Certificado Digital:</strong> CN=Alice, OU=Dev, O=SecureChat, C=PT<br><span style="font-size:0.85rem;">emitido por AC Raiz · RSA-4096 · válido até 2027</span></div>
+                    </div>
+                    <div class="info-linha">
+                        <i class="fas fa-fingerprint" style="font-size: 2rem; color:#1f7042;"></i>
+                        <div><strong>Hash da chave pública (SHA-256):</strong> a3f2c1b8e7d4...9f2a</div>
+                    </div>
+                    <div class="info-linha">
+                        <i class="fas fa-shield" style="font-size: 2rem; color #b95b0e;"></i>
+                        <div><strong>Autenticação multifator:</strong> ativada · PGP key ID: 0x3A8F1D</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ----- PAINEL CONVERSAR (CHAT) com criptografia simulada -----
+        function renderConversar() {
+            headerIcon.className = 'fas fa-comment-dots';
+            headerTitle.innerText = 'Conversa Segura (TLS)';
+            dynamicPanel.innerHTML = `
+                <div class="ant-card-custom" style="padding: 20px;">
+                    <div class="chat-window" id="chatMessagesAnt">
+                        <div class="msg-row">
+                            <div class="msg-bubble">
+                                <div>🔒 Protocolo TLS ativo. Canal seguro com Bob.</div>
+                                <div class="msg-hash"><i class="fas fa-hashtag"></i> SHA-256: 7f3a2e...c8b1 (handshake)</div>
+                                <div class="assinatura-badge"><i class="fas fa-check-circle"></i> assinatura RSA (Alice) OK</div>
+                            </div>
+                        </div>
+                        <div class="msg-row right">
+                            <div class="msg-bubble">
+                                <div>📄 Relatório partilhado com assinatura digital.</div>
+                                <div class="msg-hash"><i class="fas fa-hashtag"></i> SHA-512: f2e1d3...a9c4 (hash doc)</div>
+                                <div class="assinatura-badge"><i class="fas fa-check"></i> assinatura RSA (Bob) válida</div>
+                            </div>
+                        </div>
+                        <div class="msg-row">
+                            <div class="msg-bubble">
+                                <div>📷 Imagem: diagrama_rsa.png</div>
+                                <div class="msg-hash"><i class="fas fa-image"></i> SHA3-256: 8d4f1b...e7c2 (integridade)</div>
+                                <div class="assinatura-badge"><i class="fas fa-lock"></i> assinatura anexa (PGP)</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <input type="text" class="ant-input" placeholder="Mensagem de texto ou URL de imagem..." id="msgInputChat">
+                        <button class="ant-btn ant-btn-primary ant-btn-round" style="background:#1a5a9c;" id="sendTextChat"><i class="fas fa-pen"></i> Texto</button>
+                        <button class="ant-btn ant-btn-default ant-btn-round" style="border-color:#fa8c16; color:#fa8c16;" id="sendImgChat"><i class="fas fa-image"></i> Imagem</button>
+                        <button class="ant-btn ant-btn-dashed ant-btn-round" id="simularDH"><i class="fas fa-shield"></i> DH</button>
+                    </div>
+                </div>
+            `;
+            // Anexar eventos específicos do chat (devem ser chamados após render)
+            setTimeout(() => {
+                const chatBox = document.getElementById('chatMessagesAnt');
+                const inputMsg = document.getElementById('msgInputChat');
+                const btnTexto = document.getElementById('sendTextChat');
+                const btnImg = document.getElementById('sendImgChat');
+                const btnDH = document.getElementById('simularDH');
+
+                function randomHash(tipo) {
+                    const fake = Math.random().toString(16).substring(2, 10) + '...' + Math.random().toString(16).substring(2, 6);
+                    if (tipo === 'SHA256') return `SHA-256: ${fake}`;
+                    if (tipo === 'SHA512') return `SHA-512: ${fake}${fake.substring(0,3)}`;
+                    return `SHA3-256: ${fake.substring(0,12)}`;
+                }
+
+                function addMsg(tipo, texto, isMinha = true) {
+                    const msgDiv = document.createElement('div');
+                    msgDiv.className = isMinha ? 'msg-row right' : 'msg-row';
+                    let corpo = '';
+                    let hashStr = '';
+                    if (tipo === 'texto') {
+                        corpo = `<div>💬 ${texto}</div>`;
+                        hashStr = randomHash('SHA256');
+                    } else if (tipo === 'imagem') {
+                        corpo = `<div>📷 Imagem: ${texto}</div>`;
+                        hashStr = randomHash('SHA512');
+                    } else {
+                        corpo = `<div>🔐 ${texto}</div>`;
+                        hashStr = randomHash('SHA3');
+                    }
+                    msgDiv.innerHTML = `
+                        <div class="msg-bubble">
+                            ${corpo}
+                            <div class="msg-hash"><i class="fas fa-hashtag"></i> ${hashStr} (integridade)</div>
+                            <div class="assinatura-badge"><i class="fas fa-check-circle"></i> assinatura RSA (${isMinha ? 'self' : 'recetor'}) válida</div>
+                        </div>
+                    `;
+                    chatBox.appendChild(msgDiv);
+                    chatBox.scrollTop = chatBox.scrollHeight;
+                }
+
+                btnTexto.addEventListener('click', () => {
+                    const txt = inputMsg.value.trim();
+                    if (!txt) { alert('Digite uma mensagem'); return; }
+                    addMsg('texto', txt, true);
+                    inputMsg.value = '';
+                    setTimeout(() => addMsg('texto', 'Recebido (hash SHA-256 verificado).', false), 700);
+                });
+
+                btnImg.addEventListener('click', () => {
+                    let img = inputMsg.value.trim() || ('foto_' + Math.floor(Math.random()*1000)+'.png');
+                    addMsg('imagem', img, true);
+                    inputMsg.value = '';
+                    setTimeout(() => addMsg('texto', 'Imagem recebida, SHA-512 íntegro.', false), 800);
+                });
+
+                btnDH.addEventListener('click', () => {
+                    const dhDiv = document.createElement('div');
+                    dhDiv.className = 'msg-row';
+                    dhDiv.innerHTML = `
+                        <div class="msg-bubble" style="background:#d5eaff;">
+                            <div><i class="fas fa-exchange-alt"></i> <strong>Diffie-Hellman (grupo 15)</strong> nova chave de sessão estabelecida</div>
+                            <div class="msg-hash"><i class="fas fa-key"></i> Chave sessão: c8f3a...e7b2 · SHA-384</div>
+                            <div class="assinatura-badge"><i class="fas fa-id-card"></i> Certificados X.509 (PKI) validados</div>
+                        </div>
+                    `;
+                    chatBox.appendChild(dhDiv);
+                    chatBox.scrollTop = chatBox.scrollHeight;
+                });
+            }, 50);
+        }
+
+        // ----- PAINEL CHAVES (PKI / RSA / certificados) -----
+        function renderChaves() {
+            headerIcon.className = 'fas fa-key';
+            headerTitle.innerText = 'Gestão de Chaves e PKI';
+            dynamicPanel.innerHTML = `
+                <div class="ant-card-custom">
+                    <h3 style="margin-bottom: 24px;"><i class="fas fa-id-card"></i> Infraestrutura de Chave Pública (PKI)</h3>
+                    <div class="info-linha">
+                        <i class="fas fa-building" style="font-size:2rem; color:#1f62a0;"></i>
+                        <div><strong>AC Raiz:</strong> SecureRoot CA · RSA-4096 · SHA-512 · CRL disponível</div>
+                    </div>
+                    <div class="info-linha">
+                        <i class="fas fa-user" style="font-size:2rem; color:#fa8c16;"></i>
+                        <div><strong>Certificado Alice:</strong> serial 0x3F2A · RSA-2048 · emitido por AC Raiz</div>
+                    </div>
+                    <div class="info-linha">
+                        <i class="fas fa-user-astronaut" style="font-size:2rem; color:#1f7042;"></i>
+                        <div><strong>Certificado Bob:</strong> serial 0x8C4E · ECDSA + RSA · válido</div>
+                    </div>
+                    <div class="info-linha">
+                        <i class="fas fa-exchange-alt" style="font-size:2rem; color #b95b0e;"></i>
+                        <div><strong>Chave de sessão (Diffie-Hellman):</strong> grupo 15 · hash SHA3-256 da chave: 3f2a1c...b8e7</div>
+                    </div>
+                    <div class="info-linha">
+                        <i class="fas fa-file-contract"></i>
+                        <div><strong>Parâmetros TLS 1.3:</strong> cipher suite TLS_AES_256_GCM_SHA384 · certificado X.509 com extensões</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Listeners do menu
+        menuPerfil.addEventListener('click', () => {
+            setActiveMenu(menuPerfil);
+            renderPerfil();
+        });
+        menuConversar.addEventListener('click', () => {
+            setActiveMenu(menuConversar);
+            renderConversar();
+        });
+        menuChaves.addEventListener('click', () => {
+            setActiveMenu(menuChaves);
+            renderChaves();
+        });
+
+        // Iniciar com PERFIL (padrão)
+        renderPerfil();
+    })();
+</script>
+</body>
+</html>
