@@ -1,17 +1,97 @@
-const API_BASE = (import.meta.env.VITE_API_BASE || 'https://b-chatseguro.onrender.com').replace(/\/+$/, '');
+const hasWindow = typeof window !== 'undefined';
+
+const isLocalBrowserOrigin = () => {
+  if (!hasWindow) {
+    return false;
+  }
+
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1';
+};
+
+const resolveApiBase = () => {
+  const configuredBase = import.meta.env.VITE_API_BASE?.trim();
+  if (configuredBase) {
+    return configuredBase.replace(/\/+$/, '');
+  }
+
+  if (import.meta.env.DEV || isLocalBrowserOrigin()) {
+    return '/api';
+  }
+
+  return 'https://b-chatseguro.onrender.com';
+};
+
+const API_BASE = resolveApiBase();
+const AUTH_STORAGE_KEY = 'chatseguro_basic_auth';
 
 const jsonHeaders = { 'Content-Type': 'application/json' };
 
+const getStoredAuthToken = () => {
+  if (!hasWindow) {
+    return '';
+  }
+
+  return window.sessionStorage.getItem(AUTH_STORAGE_KEY) || '';
+};
+
+const setStoredAuthToken = token => {
+  if (!hasWindow) {
+    return;
+  }
+
+  if (!token) {
+    window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    return;
+  }
+
+  window.sessionStorage.setItem(AUTH_STORAGE_KEY, token);
+};
+
+const buildBasicAuthToken = (username, password) => {
+  const credentials = `${username}:${password}`;
+  return `Basic ${btoa(credentials)}`;
+};
+
+const parseResponseBody = text => {
+  if (!text) {
+    return {};
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { detail: text };
+  }
+};
+
 const apiFetch = async (path, options = {}) => {
-  const res = await fetch(`${API_BASE}${path}`, {
-    credentials: 'include',
-    headers: { ...jsonHeaders, ...(options.headers || {}) },
-    ...options,
-  });
+  const { skipAuth = false, ...requestOptions } = options;
+  const authToken = !skipAuth ? getStoredAuthToken() : '';
+  const headers = {
+    ...jsonHeaders,
+    ...(authToken ? { Authorization: authToken } : {}),
+    ...(requestOptions.headers || {}),
+  };
+  let res;
+
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      credentials: 'include',
+      headers,
+      ...requestOptions,
+    });
+  } catch (cause) {
+    const err = new Error('Nao foi possivel contactar o backend.');
+    err.cause = cause;
+    err.isNetworkError = true;
+    throw err;
+  }
+
   const text = await res.text();
-  const data = text ? JSON.parse(text) : {};
+  const data = parseResponseBody(text);
   if (!res.ok) {
-    const err = new Error(data.error || res.statusText);
+    const err = new Error(data.error || data.detail || res.statusText || 'Erro ao comunicar com o backend.');
     err.status = res.status;
     err.data = data;
     throw err;
@@ -27,10 +107,24 @@ const randBytesBase64 = (len = 32) => {
 };
 
 export const authApi = {
-  login: (username, password) =>
-    apiFetch('/login/', { method: 'POST', body: JSON.stringify({ username, password }) }),
-  logout: () => apiFetch('/logout/', { method: 'POST' }),
-  register: payload => apiFetch('/register/', { method: 'POST', body: JSON.stringify(payload) }),
+  login: async (username, password) => {
+    setStoredAuthToken('');
+    const res = await apiFetch('/login/', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+      skipAuth: true,
+    });
+    setStoredAuthToken(buildBasicAuthToken(username, password));
+    return res;
+  },
+  logout: async () => {
+    try {
+      return await apiFetch('/logout/', { method: 'POST' });
+    } finally {
+      setStoredAuthToken('');
+    }
+  },
+  register: payload => apiFetch('/register/', { method: 'POST', body: JSON.stringify(payload), skipAuth: true }),
 };
 
 export const profileApi = {
@@ -76,5 +170,10 @@ export const labApi = {
 };
 
 export const helpers = { randBytesBase64 };
+export const authStorage = {
+  getToken: getStoredAuthToken,
+  setBasicCredentials: (username, password) => setStoredAuthToken(buildBasicAuthToken(username, password)),
+  clear: () => setStoredAuthToken(''),
+};
 
 export default apiFetch;

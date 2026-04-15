@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   UserOutlined,
   MessageOutlined,
@@ -32,10 +32,10 @@ import {
 } from 'antd';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { authApi } from '../../utils/api';
-import { useAuth } from '../../utils/AuthContext';
+import { useAuth } from '../../utils/auth-context';
 
 const { Header, Content, Footer, Sider } = Layout;
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 const ChatMain = () => {
   const [collapsed, setCollapsed] = useState(false);
@@ -48,7 +48,7 @@ const ChatMain = () => {
   const isMobile = !screens.md;
 
   const {
-    token: { colorBgContainer, colorTextSecondary, borderRadiusLG },
+    token: { colorTextSecondary, borderRadiusLG },
   } = theme.useToken();
 
   const isLogged = Boolean(user);
@@ -100,14 +100,6 @@ const ChatMain = () => {
       navigate('/');
     }
   };
-
-  useEffect(() => {
-    if (!isMobile) {
-      setMobileMenuOpen(false);
-    } else {
-      setCollapsed(true);
-    }
-  }, [isMobile]);
 
   const navCollapsed = isMobile ? false : collapsed;
 

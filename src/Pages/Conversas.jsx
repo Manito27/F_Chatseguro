@@ -18,7 +18,7 @@ import {
 } from "antd";
 import { SendOutlined, PaperClipOutlined, PlusOutlined, CloseOutlined, DeleteOutlined } from "@ant-design/icons";
 import { conversationApi, messageApi, usersApi, profileApi, certificateApi } from "../utils/api";
-import { useAuth } from "../utils/AuthContext";
+import { useAuth } from "../utils/auth-context";
 
 const { Search } = Input;
 const { Text } = Typography;
@@ -201,16 +201,21 @@ const Conversas = () => {
   const loadConversations = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const data = await conversationApi.list();
+      const res = await conversationApi.list();
+      const data = Array.isArray(res) ? res : res?.results || [];
       setConversations(data);
       if (data.length > 0) {
         setActiveConv(prev => {
           if (prev && data.some(c => c.id === prev.id)) return prev;
           return data[0];
         });
+      } else {
+        setActiveConv(null);
       }
-    } catch (err) {
+      return data;
+    } catch {
       if (!silent) message.error("Falha ao carregar conversas. Verifique login/backend.");
+      return [];
     } finally {
       if (!silent) setLoading(false);
     }
@@ -219,7 +224,8 @@ const Conversas = () => {
   const loadMessages = async (conv, { silent = false } = {}) => {
     if (!conv) return;
     try {
-      const msgs = await conversationApi.messages(conv.id);
+      const res = await conversationApi.messages(conv.id);
+      const msgs = Array.isArray(res) ? res : res?.results || [];
       const senderIds = [...new Set(msgs.map(m => m.sender_id || m.senderId).filter(Boolean))];
       await Promise.all(senderIds.map(ensurePublicKey));
       await Promise.all(senderIds.map(ensureCertificateStatus));
@@ -244,11 +250,12 @@ const Conversas = () => {
             cert_valid: !!certState?.valid,
             cert_reason: certState?.reason || "unknown",
           };
-          if (base.isMe && plainCache.current[m.id]) {
+          const cachedPlain = plainCache.current[m.id] || plainCache.current[m.message_hash];
+          if (base.isMe && cachedPlain) {
             return {
               ...base,
-              text: plainCache.current[m.id].text,
-              fileUrl: plainCache.current[m.id].fileUrl,
+              text: cachedPlain.text,
+              fileUrl: cachedPlain.fileUrl,
               decrypted: true,
               verified: true,
             };
@@ -269,7 +276,7 @@ const Conversas = () => {
               if ((m.mime_type || "").startsWith("text/")) {
                 try {
                   textPreview = textDecoder.decode(dec.plainBuf);
-                } catch (_) {
+                } catch {
                   textPreview = null;
                 }
               }
@@ -295,7 +302,7 @@ const Conversas = () => {
               integrity_ok: dec.hashOk,
               hash_local: dec.hashHex,
             };
-          } catch (e) {
+          } catch {
             return {
               ...base,
               text: "[não foi possível decifrar]",
@@ -305,21 +312,8 @@ const Conversas = () => {
           }
         })
       );
-      const withHandshake =
-        normalized.length > 0
-          ? normalized
-          : [
-              {
-                id: `handshake-${conv.id}`,
-                sender: "Sistema",
-                text: "Chaves trocadas com sucesso. Canal seguro estabelecido.",
-                time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                isMe: false,
-                message_type: "text",
-              },
-            ];
-      setMessagesByConv(prev => ({ ...prev, [conv.id]: withHandshake }));
-    } catch (err) {
+      setMessagesByConv(prev => ({ ...prev, [conv.id]: normalized }));
+    } catch {
       if (!silent) message.error("Não foi possível carregar mensagens.");
     }
   };
@@ -328,7 +322,10 @@ const Conversas = () => {
     loadConversations();
     usersApi
       .list()
-      .then(setUsers)
+      .then(res => {
+        const list = Array.isArray(res) ? res : res?.results || [];
+        setUsers(list);
+      })
       .catch(() => message.error("Não foi possível listar usuários."));
   }, []);
 
@@ -368,9 +365,20 @@ const Conversas = () => {
     }
     setCreating(true);
     try {
-      await conversationApi.create([selectedUser]);
+      const created = await conversationApi.create([selectedUser]);
       message.success("Conversa criada");
-      await loadConversations(true);
+      const nextConversations = await loadConversations(true);
+      const createdId = created?.id || created?.conversation?.id;
+      const nextActive =
+        nextConversations.find(conv => conv.id === createdId) ||
+        nextConversations.find(conv =>
+          (conv.participants || []).some(participant => participant.id === selectedUser)
+        );
+      if (nextActive) {
+        setActiveConv(nextActive);
+        await loadMessages(nextActive, { silent: true });
+      }
+      setSelectedUser(null);
     } catch {
       message.error("Falha ao criar conversa");
     } finally {
@@ -415,34 +423,16 @@ const Conversas = () => {
       };
 
       const res = await messageApi.sendEncrypted(payload);
-      const next = {
-        id: res.message_id || Date.now().toString(),
-        sender: myUsername || "Você",
+      const cachedPlain = {
         text: attachment ? attachment.name : newMessage,
-        time: new Date(res.timestamp || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        isMe: true,
-        sender_id: myId,
-        message_type: attachment ? "file" : "text",
-        mime_type: attachment?.type,
-        file_name: attachment?.name,
         fileUrl: attachment?.content,
-        decrypted: true,
-        verified: true,
-        cert_valid: true,
-        cert_reason: "ok",
-        encrypted_content: cryptoPayload.encrypted_content,
-        encrypted_session_key: cryptoPayload.encrypted_session_key,
-        digital_signature: cryptoPayload.digital_signature,
-        message_hash: cryptoPayload.message_hash,
-        hash_algorithm: cryptoPayload.hash_algorithm,
       };
-      plainCache.current[next.id] = { text: next.text, fileUrl: next.fileUrl };
-      setMessagesByConv(prev => ({
-        ...prev,
-        [activeConv.id]: [...(prev[activeConv.id] || []), next],
-      }));
+      const nextId = res.message_id || res.id || Date.now().toString();
+      plainCache.current[nextId] = cachedPlain;
+      plainCache.current[cryptoPayload.message_hash] = cachedPlain;
       setNewMessage("");
       setAttachment(null);
+      await Promise.all([loadConversations(true), loadMessages(activeConv, { silent: true })]);
     } catch (err) {
       console.error(err);
       const backendError = err?.data?.error || err?.message || "";
@@ -558,7 +548,7 @@ const Conversas = () => {
             <Select
               style={{ width: "100%" }}
               placeholder="Selecionar usuário"
-              options={users.map(u => ({ value: u.id, label: u.username }))}
+              options={users.filter(u => u.id !== myId).map(u => ({ value: u.id, label: u.username }))}
               onChange={setSelectedUser}
               value={selectedUser}
             />
@@ -571,7 +561,7 @@ const Conversas = () => {
             <Select
               style={{ flex: 1 }}
               placeholder="Selecionar usuário"
-              options={users.map(u => ({ value: u.id, label: u.username }))}
+              options={users.filter(u => u.id !== myId).map(u => ({ value: u.id, label: u.username }))}
               onChange={setSelectedUser}
               value={selectedUser}
             />
@@ -653,8 +643,8 @@ const Conversas = () => {
                     delete next[activeConv.id];
                     return next;
                   });
-                  setConversations(prev => prev.filter(c => c.id !== activeConv.id));
-                  setActiveConv(null);
+                  const nextConversations = await loadConversations(true);
+                  setActiveConv(nextConversations[0] || null);
                   message.success("Conversa eliminada");
                 } catch {
                   message.error("Falha ao eliminar conversa");
@@ -675,6 +665,16 @@ const Conversas = () => {
           style={{ flex: 1, overflowY: "auto", marginBottom: 16, paddingRight: isMobile ? 0 : 4 }}
           ref={messagesRef}
         >
+          {!activeConv && (
+            <div style={{ padding: "24px 0" }}>
+              <Text type="secondary">Selecione ou crie uma conversa para carregar mensagens do backend.</Text>
+            </div>
+          )}
+          {activeConv && (messagesByConv[activeConv?.id] || []).length === 0 && (
+            <div style={{ padding: "24px 0" }}>
+              <Text type="secondary">Esta conversa ainda não tem mensagens retornadas pelo backend.</Text>
+            </div>
+          )}
           {(messagesByConv[activeConv?.id] || []).map(msg => (
             <div
               key={msg.id}

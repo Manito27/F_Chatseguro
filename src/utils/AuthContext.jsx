@@ -1,51 +1,70 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { authStorage, profileApi } from './api';
+import { AuthContext } from './auth-context';
 
-const STORAGE_KEY = 'chatseguro.user';
-const AuthContext = createContext({ user: null });
-
-const readUser = () => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
+const normalizeUser = payload => payload?.user || payload || null;
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => readUser());
+  const [user, setUser] = useState(null);
+  const [ready, setReady] = useState(false);
 
-  const login = userData => {
-    setUser(userData);
+  const refreshUser = async ({ silent = false } = {}) => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(userData));
-    } catch {
-      // ignore storage failures
+      const res = await profileApi.me();
+      const nextUser = normalizeUser(res);
+      setUser(nextUser);
+      return nextUser;
+    } catch (err) {
+      if (!silent && err?.status !== 401 && err?.status !== 403) {
+        console.error('Falha ao sincronizar sessão com o backend:', err);
+      }
+      if (err?.status === 401 || err?.status === 403) {
+        authStorage.clear();
+      }
+      setUser(null);
+      return null;
     }
+  };
+
+  const login = async fallbackUser => {
+    if (fallbackUser) {
+      setUser(fallbackUser);
+    }
+    return refreshUser({ silent: true });
   };
 
   const logout = () => {
+    authStorage.clear();
     setUser(null);
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore storage failures
-    }
   };
 
   useEffect(() => {
-    const handler = event => {
-      if (event.key === STORAGE_KEY) {
-        setUser(event.newValue ? JSON.parse(event.newValue) : null);
+    let mounted = true;
+
+    const bootstrap = async () => {
+      try {
+        const res = await profileApi.me();
+        if (!mounted) return;
+        setUser(normalizeUser(res));
+      } catch (err) {
+        if (!mounted) return;
+        if (err?.status === 401 || err?.status === 403) {
+          authStorage.clear();
+        }
+        setUser(null);
+      } finally {
+        if (mounted) setReady(true);
       }
     };
-    window.addEventListener('storage', handler);
-    return () => window.removeEventListener('storage', handler);
+
+    bootstrap();
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, ready, login, logout, refreshUser }}>{children}</AuthContext.Provider>;
 };
 
-export const useAuth = () => useContext(AuthContext);
-
-export default AuthContext;
+export default AuthProvider;

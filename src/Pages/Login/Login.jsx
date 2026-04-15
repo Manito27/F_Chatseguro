@@ -3,7 +3,7 @@ import { LockOutlined, UserOutlined, SafetyCertificateOutlined, MailOutlined } f
 import { Button, Card, Checkbox, Form, Input, Typography, Space, Divider, message, Tabs, Grid, Row, Col } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { authApi } from '../../utils/api';
-import { useAuth } from '../../utils/AuthContext';
+import { useAuth } from '../../utils/auth-context';
 
 const { Title, Text } = Typography;
 
@@ -11,28 +11,35 @@ const Login = ({ onSuccess = () => {} }) => {
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState('login'); // login | register
   const navigate = useNavigate();
-  const { login, user } = useAuth();
+  const { login, user, ready } = useAuth();
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
 
   useEffect(() => {
-    if (user) {
+    if (ready && user) {
       navigate('/app/conversas');
     }
-  }, [user, navigate]);
+  }, [ready, user, navigate]);
 
   const doLogin = (username, password) =>
     authApi
       .login(username, password)
-      .then(res => {
-        const userData = res.user || { username, email: res.email };
-        login(userData);
-        message.success(`Bem-vindo(a), ${username}!`);
-        onSuccess(res.user || { username });
+      .then(async res => {
+        const fallbackUser = res.user || { username, email: res.email };
+        const backendUser = await login(fallbackUser);
+        const nextUser = backendUser || fallbackUser;
+        const displayName = nextUser.username || username;
+        message.success(`Bem-vindo(a), ${displayName}!`);
+        onSuccess(nextUser);
         navigate('/app/conversas');
+        return res;
       })
-      .catch(() => {
-        message.error('Falha no login. Verifique credenciais e backend.');
+      .catch(err => {
+        const errorMessage =
+          err?.message && err.message !== 'login_failed'
+            ? err.message
+            : 'Falha no login. Verifique credenciais e backend.';
+        message.error(errorMessage);
         throw new Error('login_failed');
       });
 
@@ -54,8 +61,9 @@ const Login = ({ onSuccess = () => {} }) => {
       })
       .then(() => doLogin(values.username, values.password))
       .catch(err => {
-        const detail =
-          err?.data && typeof err.data === 'object'
+        const detail = err?.isNetworkError
+          ? err.message
+          : err?.data && typeof err.data === 'object'
             ? Object.values(err.data).flat().join(' | ')
             : 'Verifique os campos (usuário único, email válido, senhas iguais).';
         message.error(`Registro falhou: ${detail}`);

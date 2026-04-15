@@ -3,7 +3,7 @@ import { Card, Typography, Space, Button, message, Form, Input, Divider, Grid, R
 import { LogoutOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import { profileApi, authApi } from '../utils/api';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../utils/AuthContext';
+import { useAuth } from '../utils/auth-context';
 
 const { Title, Text } = Typography;
 

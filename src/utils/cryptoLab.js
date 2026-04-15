@@ -212,6 +212,9 @@ export const runDiffieHellman = async () => {
   const B = powMod(DH_G, b, DH_P);
   const secretA = powMod(B, a, DH_P);
   const secretB = powMod(A, b, DH_P);
+  if (secretA !== secretB) {
+    throw new Error('DH shared secret mismatch');
+  }
 
   const secretHex = secretA.toString(16);
   const secretBytes = fromHex(secretHex.length % 2 ? '0' + secretHex : secretHex);
@@ -228,7 +231,7 @@ export const runDiffieHellman = async () => {
 };
 
 export const hybridEncrypt = async (plaintext, rsaPublicKey) => {
-  const { keyPair, publicKeyBase64 } = rsaPublicKey
+  const { publicKeyBase64 } = rsaPublicKey
     ? {}
     : await generateRSA1024();
   const publicKey = rsaPublicKey || (await crypto.subtle.importKey(
