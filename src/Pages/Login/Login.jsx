@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { LockOutlined, UserOutlined, SafetyCertificateOutlined, MailOutlined } from '@ant-design/icons';
 import { Button, Card, Checkbox, Form, Input, Typography, Space, Divider, message, Tabs, Grid, Row, Col } from 'antd';
 import { useNavigate } from 'react-router-dom';
-import { authApi } from '../../utils/api';
+import { authApi, backendApi } from '../../utils/api';
 import { useAuth } from '../../utils/auth-context';
 
 const { Title, Text } = Typography;
@@ -21,13 +21,16 @@ const Login = ({ onSuccess = () => {} }) => {
     }
   }, [ready, user, navigate]);
 
+  useEffect(() => {
+    void backendApi.warmup();
+  }, []);
+
   const doLogin = (username, password) =>
     authApi
       .login(username, password)
-      .then(async res => {
+      .then(res => {
         const fallbackUser = res.user || { username, email: res.email };
-        const backendUser = await login(fallbackUser);
-        const nextUser = backendUser || fallbackUser;
+        const nextUser = login(fallbackUser) || fallbackUser;
         const displayName = nextUser.username || username;
         message.success(`Bem-vindo(a), ${displayName}!`);
         onSuccess(nextUser);

@@ -24,8 +24,11 @@ const resolveApiBase = () => {
 
 const API_BASE = resolveApiBase();
 const AUTH_STORAGE_KEY = 'chatseguro_basic_auth';
+const AUTH_USER_STORAGE_KEY = 'chatseguro_user';
+const BACKEND_WARMUP_STORAGE_KEY = 'chatseguro_backend_warmup_at';
 
 const jsonHeaders = { 'Content-Type': 'application/json' };
+let warmupPromise = null;
 
 const getStoredAuthToken = () => {
   if (!hasWindow) {
@@ -46,6 +49,53 @@ const setStoredAuthToken = token => {
   }
 
   window.sessionStorage.setItem(AUTH_STORAGE_KEY, token);
+};
+
+const getStoredUser = () => {
+  if (!hasWindow) {
+    return null;
+  }
+
+  const raw = window.sessionStorage.getItem(AUTH_USER_STORAGE_KEY);
+  if (!raw) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    window.sessionStorage.removeItem(AUTH_USER_STORAGE_KEY);
+    return null;
+  }
+};
+
+const setStoredUser = user => {
+  if (!hasWindow) {
+    return;
+  }
+
+  if (!user) {
+    window.sessionStorage.removeItem(AUTH_USER_STORAGE_KEY);
+    return;
+  }
+
+  window.sessionStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(user));
+};
+
+const getLastWarmupAt = () => {
+  if (!hasWindow) {
+    return 0;
+  }
+
+  return Number(window.sessionStorage.getItem(BACKEND_WARMUP_STORAGE_KEY) || 0);
+};
+
+const markWarmup = () => {
+  if (!hasWindow) {
+    return;
+  }
+
+  window.sessionStorage.setItem(BACKEND_WARMUP_STORAGE_KEY, String(Date.now()));
 };
 
 const buildBasicAuthToken = (username, password) => {
@@ -108,7 +158,7 @@ const randBytesBase64 = (len = 32) => {
 
 export const authApi = {
   login: async (username, password) => {
-    setStoredAuthToken('');
+    authStorage.clear();
     const res = await apiFetch('/login/', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
@@ -172,8 +222,40 @@ export const labApi = {
 export const helpers = { randBytesBase64 };
 export const authStorage = {
   getToken: getStoredAuthToken,
+  hasToken: () => Boolean(getStoredAuthToken()),
+  getUser: getStoredUser,
+  setUser: setStoredUser,
   setBasicCredentials: (username, password) => setStoredAuthToken(buildBasicAuthToken(username, password)),
-  clear: () => setStoredAuthToken(''),
+  clear: () => {
+    setStoredAuthToken('');
+    setStoredUser(null);
+  },
+};
+
+export const backendApi = {
+  warmup: ({ force = false } = {}) => {
+    const warmupAge = Date.now() - getLastWarmupAt();
+    if (!force && warmupAge < 10 * 60 * 1000) {
+      return Promise.resolve(false);
+    }
+
+    if (warmupPromise) {
+      return warmupPromise;
+    }
+
+    warmupPromise = fetch(`${API_BASE}/login/`, {
+      method: 'OPTIONS',
+      credentials: 'include',
+      cache: 'no-store',
+    })
+      .catch(() => null)
+      .finally(() => {
+        markWarmup();
+        warmupPromise = null;
+      });
+
+    return warmupPromise;
+  },
 };
 
 export default apiFetch;

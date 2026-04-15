@@ -5,14 +5,15 @@ import { AuthContext } from './auth-context';
 const normalizeUser = payload => payload?.user || payload || null;
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [ready, setReady] = useState(false);
+  const [user, setUser] = useState(() => authStorage.getUser());
+  const [ready, setReady] = useState(() => Boolean(authStorage.getUser()) || !authStorage.hasToken());
 
   const refreshUser = async ({ silent = false } = {}) => {
     try {
       const res = await profileApi.me();
       const nextUser = normalizeUser(res);
       setUser(nextUser);
+      authStorage.setUser(nextUser);
       return nextUser;
     } catch (err) {
       if (!silent && err?.status !== 401 && err?.status !== 403) {
@@ -26,11 +27,14 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const login = async fallbackUser => {
+  const login = fallbackUser => {
     if (fallbackUser) {
       setUser(fallbackUser);
+      authStorage.setUser(fallbackUser);
     }
-    return refreshUser({ silent: true });
+    setReady(true);
+    void refreshUser({ silent: true });
+    return fallbackUser || null;
   };
 
   const logout = () => {
@@ -42,10 +46,17 @@ export const AuthProvider = ({ children }) => {
     let mounted = true;
 
     const bootstrap = async () => {
+      if (!authStorage.hasToken()) {
+        if (mounted) setReady(true);
+        return;
+      }
+
       try {
         const res = await profileApi.me();
         if (!mounted) return;
-        setUser(normalizeUser(res));
+        const nextUser = normalizeUser(res);
+        setUser(nextUser);
+        authStorage.setUser(nextUser);
       } catch (err) {
         if (!mounted) return;
         if (err?.status === 401 || err?.status === 403) {
